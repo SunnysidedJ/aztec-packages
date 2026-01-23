@@ -27,6 +27,13 @@ class API {
         std::string vk_policy{ "default" };     // policy for handling VKs during IVC accumulation
 
         bool optimized_solidity_verifier{ false }; // should we use the optimized sol verifier? (temp)
+        bool experimental_full_ipa_verification{ false }; // experimental: full in-circuit IPA verification (B3)
+        // UNSAFE BENCHMARK ONLY: allow nested IPA data to be present in non-rollup circuits and skip verifying it.
+        // This is NOT sound and must never be used in production.
+        bool experimental_skip_nested_ipa_verification{ false };
+        // EXPERIMENTAL (secure-2b scaffolding): intended to eventually defer ECCVM opening checks to L1 in pairing form
+        // (replacing Grumpkin IPA verification inside the root rollup). Not implemented yet.
+        bool experimental_secure_2b_defer_eccvm_opening_to_l1{ false };
 
         friend std::ostream& operator<<(std::ostream& os, const Flags& flags)
         {
@@ -45,6 +52,11 @@ class API {
                << "  slow_low_memory " << flags.slow_low_memory << "\n"
                << "  storage_budget " << flags.storage_budget << "\n"
                << "  vk_policy " << flags.vk_policy << "\n"
+               << "  experimental_full_ipa_verification " << flags.experimental_full_ipa_verification << "\n"
+               << "  experimental_skip_nested_ipa_verification " << flags.experimental_skip_nested_ipa_verification
+               << "\n"
+               << "  experimental_secure_2b_defer_eccvm_opening_to_l1 "
+               << flags.experimental_secure_2b_defer_eccvm_opening_to_l1 << "\n"
                << "]" << std::endl;
             return os;
         }

@@ -32,6 +32,8 @@ template <typename Builder> struct HonkRecursionConstraintsOutput {
     std::vector<OpeningClaim<stdlib::grumpkin<Builder>>> nested_ipa_claims;
     std::vector<stdlib::Proof<Builder>> nested_ipa_proofs;
     bool is_root_rollup = false;
+    bool experimental_full_ipa_verification = false;
+    bool experimental_skip_nested_ipa_verification = false;
 
     /**
      * @brief Update the current output with another recursion constraint output
@@ -63,6 +65,12 @@ template <typename Builder> struct HonkRecursionConstraintsOutput {
      * @brief Perform full IPA recursive verification of the IPA claims and proofs contained in this output
      */
     void perform_full_IPA_verification(Builder& builder) const;
+
+    /**
+     * @brief Experimental: allow full IPA verification outside root-rollup circuits.
+     * This is intended for "direct EVM proof of a recursive-verifier circuit" (B3).
+     */
+    void perform_full_IPA_verification_experimental(Builder& builder) const;
 };
 
 } // namespace acir_format

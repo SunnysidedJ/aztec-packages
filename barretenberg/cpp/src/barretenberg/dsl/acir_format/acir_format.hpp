@@ -171,6 +171,13 @@ struct ProgramMetadata {
         false; // Boolean describing whether the circuit should propagate an IPA claim or not. If `True`, the circuit
                // should propagate an IPA claim. In our codebase, circuits that propagate IPA claims are the ones whose
                // proof is constructed/verified using Rollup flavors.
+    // Experimental: when true, a non-rollup circuit is allowed to contain nested IPA claims/proofs and will verify
+    // them fully in-circuit during finalize (instead of propagating them via RollupIO / a wrapper).
+    bool experimental_full_ipa_verification = false;
+    // UNSAFE BENCHMARK ONLY: allow nested IPA data in non-rollup circuits and skip verifying it.
+    bool experimental_skip_nested_ipa_verification = false;
+    // EXPERIMENTAL (secure-2b scaffolding): intended to eventually defer ECCVM opening checks to L1 in pairing form.
+    bool experimental_secure_2b_defer_eccvm_opening_to_l1 = false;
     bool collect_gates_per_opcode = false;
     size_t size_hint = 0;
 };

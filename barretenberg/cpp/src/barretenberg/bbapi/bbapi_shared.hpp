@@ -107,7 +107,25 @@ struct ProofSystemSettings {
     // TODO(md): remove this once considered stable
     bool optimized_solidity_verifier = false;
 
-    MSGPACK_FIELDS(ipa_accumulation, oracle_hash_type, disable_zk, optimized_solidity_verifier);
+    // Experimental: allow non-rollup circuits to fully verify nested IPA claims/proofs in-circuit
+    // (i.e. "B3: direct EVM proof of evm_verifier without a root wrapper").
+    bool experimental_full_ipa_verification = false;
+
+    // UNSAFE BENCHMARK ONLY: allow non-rollup circuits to carry nested IPA proofs/claims and skip verifying them.
+    // This is NOT sound and must never be used in production.
+    bool experimental_skip_nested_ipa_verification = false;
+
+    // EXPERIMENTAL (secure-2b scaffolding): intended to eventually defer ECCVM opening checks to L1 in pairing form
+    // (replacing Grumpkin IPA verification inside the root rollup). Not implemented yet.
+    bool experimental_secure_2b_defer_eccvm_opening_to_l1 = false;
+
+    MSGPACK_FIELDS(ipa_accumulation,
+                   oracle_hash_type,
+                   disable_zk,
+                   optimized_solidity_verifier,
+                   experimental_full_ipa_verification,
+                   experimental_skip_nested_ipa_verification,
+                   experimental_secure_2b_defer_eccvm_opening_to_l1);
     bool operator==(const ProofSystemSettings& other) const = default;
 };
 

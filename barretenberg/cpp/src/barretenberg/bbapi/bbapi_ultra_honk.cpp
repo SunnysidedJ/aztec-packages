@@ -32,17 +32,25 @@
 
 namespace bb::bbapi {
 
-template <typename Flavor> acir_format::ProgramMetadata _create_program_metadata()
+template <typename Flavor> acir_format::ProgramMetadata _create_program_metadata(const ProofSystemSettings& settings)
 {
     bool constexpr has_ipa_claim = IsAnyOf<Flavor, UltraRollupFlavor>;
 
-    return acir_format::ProgramMetadata{ .has_ipa_claim = has_ipa_claim };
+    return acir_format::ProgramMetadata{ .has_ipa_claim = has_ipa_claim,
+                                         .experimental_full_ipa_verification =
+                                             settings.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             settings.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             settings.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 }
 
 template <typename Flavor, typename Circuit = typename Flavor::CircuitBuilder>
-Circuit _compute_circuit(std::vector<uint8_t>&& bytecode, std::vector<uint8_t>&& witness)
+Circuit _compute_circuit(std::vector<uint8_t>&& bytecode,
+                         std::vector<uint8_t>&& witness,
+                         const ProofSystemSettings& settings)
 {
-    const acir_format::ProgramMetadata metadata = _create_program_metadata<Flavor>();
+    const acir_format::ProgramMetadata metadata = _create_program_metadata<Flavor>(settings);
     acir_format::AcirProgram program{ acir_format::circuit_buf_to_acir_format(std::move(bytecode)) };
 
     if (!witness.empty()) {
@@ -53,11 +61,13 @@ Circuit _compute_circuit(std::vector<uint8_t>&& bytecode, std::vector<uint8_t>&&
 
 template <typename Flavor>
 std::shared_ptr<ProverInstance_<Flavor>> _compute_prover_instance(std::vector<uint8_t>&& bytecode,
-                                                                  std::vector<uint8_t>&& witness)
+                                                                  std::vector<uint8_t>&& witness,
+                                                                  const ProofSystemSettings& settings)
 {
     // Measure function time and debug print
     auto initial_time = std::chrono::high_resolution_clock::now();
-    typename Flavor::CircuitBuilder builder = _compute_circuit<Flavor>(std::move(bytecode), std::move(witness));
+    typename Flavor::CircuitBuilder builder =
+        _compute_circuit<Flavor>(std::move(bytecode), std::move(witness), settings);
     auto prover_instance = std::make_shared<ProverInstance_<Flavor>>(builder);
     auto final_time = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(final_time - initial_time);
@@ -67,11 +77,12 @@ std::shared_ptr<ProverInstance_<Flavor>> _compute_prover_instance(std::vector<ui
 template <typename Flavor>
 CircuitProve::Response _prove(std::vector<uint8_t>&& bytecode,
                               std::vector<uint8_t>&& witness,
-                              std::vector<uint8_t>&& vk_bytes)
+                              std::vector<uint8_t>&& vk_bytes,
+                              const ProofSystemSettings& settings)
 {
     using Proof = typename Flavor::Transcript::Proof;
 
-    auto prover_instance = _compute_prover_instance<Flavor>(std::move(bytecode), std::move(witness));
+    auto prover_instance = _compute_prover_instance<Flavor>(std::move(bytecode), std::move(witness), settings);
     std::shared_ptr<typename Flavor::VerificationKey> vk;
     if (vk_bytes.empty()) {
         info("WARNING: computing verification key while proving. Pass in a precomputed vk for better performance.");
@@ -184,38 +195,55 @@ bool _verify(const bool ipa_accumulation,
 CircuitProve::Response CircuitProve::execute(BB_UNUSED const BBApiRequest& request) &&
 {
     BB_BENCH_NAME(MSGPACK_SCHEMA_NAME);
+    if (settings.experimental_secure_2b_defer_eccvm_opening_to_l1) {
+        throw_or_abort("experimental_secure_2b_defer_eccvm_opening_to_l1 is scaffolding only (not implemented). "
+                       "Note: ECCVM currently uses Grumpkin IPA (scalar field fq), which cannot be directly swapped "
+                       "to BN254/KZG (scalar field fr) for L1 pairing precompile verification.");
+    }
+    if (settings.experimental_full_ipa_verification || settings.experimental_skip_nested_ipa_verification) {
+        if (settings.ipa_accumulation) {
+            throw_or_abort("Experimental IPA modes cannot be used with ipa_accumulation.");
+        }
+        if (settings.oracle_hash_type != "keccak") {
+            throw_or_abort("Experimental IPA modes currently require oracle_hash_type=keccak.");
+        }
+        if (settings.experimental_full_ipa_verification && settings.experimental_skip_nested_ipa_verification) {
+            throw_or_abort("Cannot enable both experimental_full_ipa_verification and "
+                           "experimental_skip_nested_ipa_verification.");
+        }
+    }
     // if the ipa accumulation flag is set we are using the UltraRollupFlavor
     if (settings.ipa_accumulation) {
         return _prove<UltraRollupFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key), settings);
     }
     if (settings.oracle_hash_type == "poseidon2" && !settings.disable_zk) {
         // if we are not disabling ZK and the oracle hash type is poseidon2, we are using the UltraZKFlavor
         return _prove<UltraZKFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key), settings);
     }
     if (settings.oracle_hash_type == "poseidon2" && settings.disable_zk) {
         // if we are disabling ZK and the oracle hash type is poseidon2, we are using the UltraFlavor
         return _prove<UltraFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key), settings);
     }
     if (settings.oracle_hash_type == "keccak" && !settings.disable_zk) {
         // if we are not disabling ZK and the oracle hash type is keccak, we are using the UltraKeccakZKFlavor
         return _prove<UltraKeccakZKFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key), settings);
     }
     if (settings.oracle_hash_type == "keccak" && settings.disable_zk) {
         return _prove<UltraKeccakFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key), settings);
 #ifdef STARKNET_GARAGA_FLAVORS
     }
     if (settings.oracle_hash_type == "starknet" && settings.disable_zk) {
         return _prove<UltraStarknetFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key()));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key()), settings);
     }
     if (settings.oracle_hash_type == "starknet" && !settings.disable_zk) {
         return _prove<UltraStarknetZKFlavor>(
-            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key()));
+            std::move(circuit.bytecode), std::move(witness), std::move(circuit.verification_key()), settings);
 #endif
     }
     throw_or_abort("Invalid proving options specified in CircuitProve!");
@@ -230,7 +258,7 @@ CircuitComputeVk::Response CircuitComputeVk::execute(BB_UNUSED const BBApiReques
 
     // Helper lambda to compute VK, fields, and hash for a given flavor
     auto compute_vk_and_fields = [&]<typename Flavor>() {
-        auto prover_instance = _compute_prover_instance<Flavor>(std::move(circuit.bytecode), {});
+        auto prover_instance = _compute_prover_instance<Flavor>(std::move(circuit.bytecode), {}, settings);
         auto vk = std::make_shared<typename Flavor::VerificationKey>(prover_instance->get_precomputed());
         vk_bytes = to_buffer(*vk);
         if constexpr (IsAnyOf<Flavor, UltraKeccakFlavor, UltraKeccakZKFlavor>) {
@@ -273,7 +301,9 @@ CircuitStats::Response _stats(std::vector<uint8_t>&& bytecode, bool include_gate
     // Parse the circuit to get gate count information
     auto constraint_system = acir_format::circuit_buf_to_acir_format(std::move(bytecode));
 
-    acir_format::ProgramMetadata metadata = _create_program_metadata<Flavor>();
+    // For backwards compatibility, stats uses default settings unless invoked via CircuitStats::execute (which does).
+    bbapi::ProofSystemSettings default_settings;
+    acir_format::ProgramMetadata metadata = _create_program_metadata<Flavor>(default_settings);
     metadata.collect_gates_per_opcode = include_gates_per_opcode;
     CircuitStats::Response response;
     response.num_acir_opcodes = static_cast<uint32_t>(constraint_system.num_acir_opcodes);
@@ -290,34 +320,75 @@ CircuitStats::Response _stats(std::vector<uint8_t>&& bytecode, bool include_gate
     return response;
 }
 
+template <typename Flavor, typename Circuit = typename Flavor::CircuitBuilder>
+CircuitStats::Response _stats(std::vector<uint8_t>&& bytecode,
+                             bool include_gates_per_opcode,
+                             const ProofSystemSettings& settings)
+{
+    // Parse the circuit to get gate count information
+    auto constraint_system = acir_format::circuit_buf_to_acir_format(std::move(bytecode));
+
+    acir_format::ProgramMetadata metadata = _create_program_metadata<Flavor>(settings);
+    metadata.collect_gates_per_opcode = include_gates_per_opcode;
+    CircuitStats::Response response;
+    response.num_acir_opcodes = static_cast<uint32_t>(constraint_system.num_acir_opcodes);
+
+    acir_format::AcirProgram program{ std::move(constraint_system) };
+    auto builder = acir_format::create_circuit<Circuit>(program, metadata);
+    builder.finalize_circuit(/*ensure_nonzero=*/true);
+
+    response.num_gates = static_cast<uint32_t>(builder.get_finalized_total_circuit_size());
+    response.num_gates_dyadic = static_cast<uint32_t>(builder.get_circuit_subgroup_size(response.num_gates));
+    response.gates_per_opcode = std::move(program.constraints.gates_per_opcode);
+
+    return response;
+}
+
 CircuitStats::Response CircuitStats::execute(BB_UNUSED const BBApiRequest& request) &&
 {
     BB_BENCH_NAME(MSGPACK_SCHEMA_NAME);
+    if (settings.experimental_secure_2b_defer_eccvm_opening_to_l1) {
+        throw_or_abort("experimental_secure_2b_defer_eccvm_opening_to_l1 is scaffolding only (not implemented). "
+                       "Note: ECCVM currently uses Grumpkin IPA (scalar field fq), which cannot be directly swapped "
+                       "to BN254/KZG (scalar field fr) for L1 pairing precompile verification.");
+    }
+    if (settings.experimental_full_ipa_verification || settings.experimental_skip_nested_ipa_verification) {
+        if (settings.ipa_accumulation) {
+            throw_or_abort("Experimental IPA modes cannot be used with ipa_accumulation.");
+        }
+        if (settings.oracle_hash_type != "keccak") {
+            throw_or_abort("Experimental IPA modes currently require oracle_hash_type=keccak.");
+        }
+        if (settings.experimental_full_ipa_verification && settings.experimental_skip_nested_ipa_verification) {
+            throw_or_abort("Cannot enable both experimental_full_ipa_verification and "
+                           "experimental_skip_nested_ipa_verification.");
+        }
+    }
     // if the ipa accumulation flag is set we are using the UltraRollupFlavor
     if (settings.ipa_accumulation) {
-        return _stats<UltraRollupFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraRollupFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
     }
     if (settings.oracle_hash_type == "poseidon2" && !settings.disable_zk) {
         // if we are not disabling ZK and the oracle hash type is poseidon2, we are using the UltraZKFlavor
-        return _stats<UltraZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
     }
     if (settings.oracle_hash_type == "poseidon2" && settings.disable_zk) {
         // if we are disabling ZK and the oracle hash type is poseidon2, we are using the UltraFlavor
-        return _stats<UltraFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
     }
     if (settings.oracle_hash_type == "keccak" && !settings.disable_zk) {
         // if we are not disabling ZK and the oracle hash type is keccak, we are using the UltraKeccakZKFlavor
-        return _stats<UltraKeccakZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraKeccakZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
     }
     if (settings.oracle_hash_type == "keccak" && settings.disable_zk) {
-        return _stats<UltraKeccakFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraKeccakFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
 #ifdef STARKNET_GARAGA_FLAVORS
     }
     if (settings.oracle_hash_type == "starknet" && settings.disable_zk) {
-        return _stats<UltraStarknetFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraStarknetFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
     }
     if (settings.oracle_hash_type == "starknet" && !settings.disable_zk) {
-        return _stats<UltraStarknetZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode);
+        return _stats<UltraStarknetZKFlavor>(std::move(circuit.bytecode), include_gates_per_opcode, settings);
 #endif
     }
     throw_or_abort("Invalid proving options specified in CircuitStats!");

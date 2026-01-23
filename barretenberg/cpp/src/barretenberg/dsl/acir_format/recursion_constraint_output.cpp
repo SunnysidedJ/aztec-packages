@@ -117,6 +117,33 @@ void HonkRecursionConstraintsOutput<UltraCircuitBuilder>::perform_full_IPA_verif
 }
 
 template <>
+void HonkRecursionConstraintsOutput<UltraCircuitBuilder>::perform_full_IPA_verification_experimental(
+    UltraCircuitBuilder& builder) const
+{
+    using StdlibTranscript = UltraStdlibTranscript;
+
+    BB_ASSERT_EQ(
+        nested_ipa_claims.size(), nested_ipa_proofs.size(), "Mismatched number of nested IPA claims and proofs.");
+
+    if (nested_ipa_claims.empty()) {
+        return;
+    }
+
+    VerifierCommitmentKey<stdlib::grumpkin<UltraCircuitBuilder>> verifier_commitment_key(
+        &builder, 1 << CONST_ECCVM_LOG_N, VerifierCommitmentKey<curve::Grumpkin>(1 << CONST_ECCVM_LOG_N));
+
+    BB_ASSERT(nested_ipa_claims.size() == 1U || nested_ipa_claims.size() == 2U,
+              "Experimental full IPA verification supports one or two nested IPA claims.");
+
+    // Accumulate (or forward) then verify.
+    auto [ipa_claim, ipa_proof] = perform_IPA_accumulation(builder);
+    auto accumulated_ipa_transcript =
+        std::make_shared<StdlibTranscript>(stdlib::Proof<UltraCircuitBuilder>(builder, ipa_proof));
+    IPA<stdlib::grumpkin<UltraCircuitBuilder>>::full_verify_recursive(
+        verifier_commitment_key, ipa_claim, accumulated_ipa_transcript);
+}
+
+template <>
 void HonkRecursionConstraintsOutput<UltraCircuitBuilder>::finalize(UltraCircuitBuilder& builder,
                                                                    [[maybe_unused]] bool is_hn_recursion_constraints,
                                                                    [[maybe_unused]] bool has_ipa_claim)
@@ -144,6 +171,11 @@ void HonkRecursionConstraintsOutput<UltraCircuitBuilder>::finalize(UltraCircuitB
         if (is_root_rollup) {
             // The root rollup performs full IPA verification
             perform_full_IPA_verification(builder);
+        } else if (experimental_full_ipa_verification) {
+            // Experimental: fully verify nested IPA claims/proofs in-circuit.
+            perform_full_IPA_verification_experimental(builder);
+        } else if (experimental_skip_nested_ipa_verification) {
+            // UNSAFE BENCHMARK ONLY: allow nested IPA data and skip verifying it.
         } else {
             // We shouldn't accidentally have IPA proofs.
             BB_ASSERT_EQ(nested_ipa_proofs.size(), static_cast<size_t>(0), "IPA proofs present when not expected.");

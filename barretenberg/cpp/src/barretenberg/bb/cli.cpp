@@ -360,6 +360,34 @@ int parse_and_run_cli_command(int argc, char* argv[])
             "--optimized", flags.optimized_solidity_verifier, "Use the optimized Solidity verifier.");
     };
 
+    const auto add_experimental_full_ipa_verification_flag = [&](CLI::App* subcommand) {
+        return subcommand
+            ->add_flag("--experimental_full_ipa_verification",
+                       flags.experimental_full_ipa_verification,
+                       "EXPERIMENTAL (B3): allow non-rollup circuits to fully verify nested IPA claims/proofs "
+                       "in-circuit during finalize. Intended for proving recursive-verifier circuits directly "
+                       "with EVM/keccak proofs (wrapper-less).")
+            ->group(advanced_group);
+    };
+
+    const auto add_experimental_skip_nested_ipa_verification_flag = [&](CLI::App* subcommand) {
+        return subcommand
+            ->add_flag("--experimental_skip_nested_ipa_verification",
+                       flags.experimental_skip_nested_ipa_verification,
+                       "UNSAFE BENCHMARK ONLY: allow non-rollup circuits to carry nested IPA proofs/claims and "
+                       "skip verifying them. NOT SOUND. Do not use in production.")
+            ->group(advanced_group);
+    };
+
+    const auto add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag = [&](CLI::App* subcommand) {
+        return subcommand
+            ->add_flag("--experimental_secure_2b_defer_eccvm_opening_to_l1",
+                       flags.experimental_secure_2b_defer_eccvm_opening_to_l1,
+                       "EXPERIMENTAL (secure-2b scaffolding): intended to eventually defer ECCVM opening checks to L1 "
+                       "in pairing form (replacing Grumpkin IPA verification inside root rollup). Not implemented.")
+            ->group(advanced_group);
+    };
+
     bool print_bench = false;
     const auto add_print_bench_flag = [&](CLI::App* subcommand) {
         return subcommand
@@ -431,6 +459,9 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_verifier_target_option(gates);
     add_oracle_hash_option(gates);
     add_ipa_accumulation_flag(gates);
+    add_experimental_full_ipa_verification_flag(gates);
+    add_experimental_skip_nested_ipa_verification_flag(gates);
+    add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag(gates);
 
     /***************************************************************************************************************
      * Subcommand: prove
@@ -458,6 +489,9 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_bench_out_option(prove);
     add_bench_out_hierarchical_option(prove);
     add_storage_budget_option(prove);
+    add_experimental_full_ipa_verification_flag(prove);
+    add_experimental_skip_nested_ipa_verification_flag(prove);
+    add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag(prove);
 
     prove->add_flag("--verify", "Verify the proof natively, resulting in a boolean output. Useful for testing.");
 
@@ -484,6 +518,9 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_ipa_accumulation_flag(write_vk);
     add_verifier_type_option(write_vk)->default_val("standalone");
     remove_zk_option(write_vk);
+    add_experimental_full_ipa_verification_flag(write_vk);
+    add_experimental_skip_nested_ipa_verification_flag(write_vk);
+    add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag(write_vk);
 
     /***************************************************************************************************************
      * Subcommand: verify
@@ -503,6 +540,9 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_oracle_hash_option(verify);
     remove_zk_option(verify);
     add_ipa_accumulation_flag(verify);
+    add_experimental_full_ipa_verification_flag(verify);
+    add_experimental_skip_nested_ipa_verification_flag(verify);
+    add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag(verify);
 
     /***************************************************************************************************************
      * Subcommand: write_solidity_verifier
@@ -523,6 +563,9 @@ int parse_and_run_cli_command(int argc, char* argv[])
     remove_zk_option(write_solidity_verifier);
     add_crs_path_option(write_solidity_verifier);
     add_optimized_solidity_verifier_flag(write_solidity_verifier);
+    add_experimental_full_ipa_verification_flag(write_solidity_verifier);
+    add_experimental_skip_nested_ipa_verification_flag(write_solidity_verifier);
+    add_experimental_secure_2b_defer_eccvm_opening_to_l1_flag(write_solidity_verifier);
 
     std::filesystem::path avm_inputs_path{ "./target/avm_inputs.bin" };
     const auto add_avm_inputs_option = [&](CLI::App* subcommand) {

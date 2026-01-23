@@ -67,7 +67,13 @@ void UltraHonkAPI::prove(const Flags& flags,
     // Convert flags to ProofSystemSettings
     bbapi::ProofSystemSettings settings{ .ipa_accumulation = flags.ipa_accumulation,
                                          .oracle_hash_type = flags.oracle_hash_type,
-                                         .disable_zk = flags.disable_zk };
+                                         .disable_zk = flags.disable_zk,
+                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier,
+                                         .experimental_full_ipa_verification = flags.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             flags.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             flags.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 
     // Read input files
     auto bytecode = get_bytecode(bytecode_path);
@@ -107,7 +113,13 @@ bool UltraHonkAPI::verify(const Flags& flags,
     // Convert flags to ProofSystemSettings
     bbapi::ProofSystemSettings settings{ .ipa_accumulation = flags.ipa_accumulation,
                                          .oracle_hash_type = flags.oracle_hash_type,
-                                         .disable_zk = flags.disable_zk };
+                                         .disable_zk = flags.disable_zk,
+                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier,
+                                         .experimental_full_ipa_verification = flags.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             flags.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             flags.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 
     // Execute verify command
     auto response = bbapi::CircuitVerify{ .verification_key = std::move(vk_bytes),
@@ -143,7 +155,13 @@ void UltraHonkAPI::write_vk(const Flags& flags,
     // Convert flags to ProofSystemSettings
     bbapi::ProofSystemSettings settings{ .ipa_accumulation = flags.ipa_accumulation,
                                          .oracle_hash_type = flags.oracle_hash_type,
-                                         .disable_zk = flags.disable_zk };
+                                         .disable_zk = flags.disable_zk,
+                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier,
+                                         .experimental_full_ipa_verification = flags.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             flags.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             flags.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 
     auto response = bbapi::CircuitComputeVk{ .circuit = { .name = "circuit", .bytecode = std::move(bytecode) },
                                              .settings = settings }
@@ -167,7 +185,13 @@ void UltraHonkAPI::gates([[maybe_unused]] const Flags& flags,
     // Convert flags to ProofSystemSettings
     bbapi::ProofSystemSettings settings{ .ipa_accumulation = flags.ipa_accumulation,
                                          .oracle_hash_type = flags.oracle_hash_type,
-                                         .disable_zk = flags.disable_zk };
+                                         .disable_zk = flags.disable_zk,
+                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier,
+                                         .experimental_full_ipa_verification = flags.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             flags.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             flags.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 
     // Execute CircuitStats command
     auto response = bbapi::CircuitStats{ .circuit = { .name = "circuit", .bytecode = bytecode, .verification_key = {} },
@@ -216,7 +240,12 @@ void UltraHonkAPI::write_solidity_verifier(const Flags& flags,
     bbapi::ProofSystemSettings settings{ .ipa_accumulation = flags.ipa_accumulation,
                                          .oracle_hash_type = flags.oracle_hash_type,
                                          .disable_zk = flags.disable_zk,
-                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier };
+                                         .optimized_solidity_verifier = flags.optimized_solidity_verifier,
+                                         .experimental_full_ipa_verification = flags.experimental_full_ipa_verification,
+                                         .experimental_skip_nested_ipa_verification =
+                                             flags.experimental_skip_nested_ipa_verification,
+                                         .experimental_secure_2b_defer_eccvm_opening_to_l1 =
+                                             flags.experimental_secure_2b_defer_eccvm_opening_to_l1 };
 
     // Execute solidity verifier command
     auto response = bbapi::CircuitWriteSolidityVerifier{ .verification_key = vk_bytes, .settings = settings }.execute();

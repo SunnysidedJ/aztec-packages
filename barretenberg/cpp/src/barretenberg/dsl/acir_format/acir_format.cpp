@@ -174,6 +174,8 @@ void build_constraints(Builder& builder, AcirFormat& constraints, const ProgramM
         { constraints.chonk_recursion_constraints, constraints.original_opcode_indices.chonk_recursion_constraints });
 
     // Process the result of adding recursion constraints and propagate the public inputs as needed
+    output.experimental_full_ipa_verification = metadata.experimental_full_ipa_verification;
+    output.experimental_skip_nested_ipa_verification = metadata.experimental_skip_nested_ipa_verification;
     output.finalize(builder, is_hn_recursion_constraints, metadata.has_ipa_claim);
 }
 
